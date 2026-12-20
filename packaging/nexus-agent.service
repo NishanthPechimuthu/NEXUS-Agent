@@ -1,0 +1,45 @@
+[Unit]
+Description=NEXUS Linux Monitoring and Controlled Administration Agent
+Documentation=https://github.com/nexus-platform/nexus
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nexus-agent
+Group=nexus-agent
+WorkingDirectory=/opt/nexus-agent
+ExecStart=/usr/bin/node /opt/nexus-agent/src/index.js
+Environment=NODE_ENV=production
+Environment=NEXUS_CONFIG_PATH=/etc/nexus-agent/config.json
+Environment=NEXUS_CREDENTIALS_PATH=/etc/nexus-agent/credentials.json
+Environment=NEXUS_QUEUE_PATH=/var/lib/nexus-agent/queue.json
+Environment=NEXUS_SERVICE_HELPER_PATH=/usr/local/libexec/nexus-service-helper
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+# Journald logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nexus-agent
+
+# Least-privilege systemd hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/nexus-agent
+ReadOnlyPaths=/etc/nexus-agent
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

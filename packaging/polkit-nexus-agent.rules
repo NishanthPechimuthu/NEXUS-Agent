@@ -1,0 +1,25 @@
+// Polkit authorization rule template for NEXUS Agent on Ubuntu/Debian.
+// Copy to /etc/polkit-1/rules.d/50-nexus-agent.rules ONLY after editing
+// `allowedUnits` to match the exact systemd units this VM permits.
+//
+// Keep `allowedUnits` minimal. Never grant wildcard unit management.
+
+polkit.addRule(function (action, subject) {
+  if (
+    action.id === "org.freedesktop.systemd1.manage-units" &&
+    subject.user === "nexus-agent"
+  ) {
+    var allowedUnits = [
+      // "nginx.service",
+      // "redis-server.service"
+    ];
+    var unit = action.lookup("unit");
+    var verb = action.lookup("verb");
+    if (
+      allowedUnits.indexOf(unit) !== -1 &&
+      (verb === "start" || verb === "stop" || verb === "restart")
+    ) {
+      return polkit.Result.YES;
+    }
+  }
+});

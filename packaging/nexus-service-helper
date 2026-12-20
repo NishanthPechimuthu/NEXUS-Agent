@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Narrowly scoped helper for approved systemd service operations.
+# Called by the unprivileged nexus-agent service ONLY with:
+#   nexus-service-helper <start|stop|restart> <service-name>
+#
+# Maintain the explicit allowlist in /etc/nexus-agent/allowed-services (root:nexus-agent 0640).
+set -euo pipefail
+
+ALLOWLIST_FILE="/etc/nexus-agent/allowed-services"
+
+if [[ $# -ne 2 ]]; then
+  echo "Usage: nexus-service-helper <start|stop|restart> <service-name>" >&2
+  exit 64
+fi
+
+OP="$1"
+SERVICE="$2"
+
+case "$OP" in
+  start|stop|restart) ;;
+  *)
+    echo "Disallowed operation: $OP" >&2
+    exit 65
+    ;;
+esac
+
+if [[ ! "$SERVICE" =~ ^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,120}$ ]] || [[ "$SERVICE" == *".."* ]]; then
+  echo "Invalid service name: $SERVICE" >&2
+  exit 65
+fi
+
+if [[ ! -f "$ALLOWLIST_FILE" ]]; then
+  echo "Allowlist file missing: $ALLOWLIST_FILE" >&2
+  exit 66
+fi
+
+if ! grep -Fxq "$SERVICE" "$ALLOWLIST_FILE"; then
+  echo "Service '$SERVICE' is not permitted by local allowlist." >&2
+  exit 77
+fi
+
+exec /bin/systemctl "$OP" "${SERVICE}.service"
