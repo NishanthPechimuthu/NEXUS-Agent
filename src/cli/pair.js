@@ -4,12 +4,36 @@
  * Reads the one-time pairing token from stdin (or hidden prompt) so it is NOT
  * exposed in shell history or process arguments (`ps`).
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import readline from 'node:readline';
 import { AGENT_VERSION, DEFAULT_PATHS, writeSecureJsonFile } from '../config/config.js';
 import { detectPrimaryIp } from '../collectors/network.js';
 import { MasterHttpClient } from '../transport/httpClient.js';
+
+function resolveAgentOwnership() {
+  if (typeof process.getuid !== 'function' || process.getuid() !== 0) {
+    return null;
+  }
+  try {
+    const uid = Number.parseInt(execFileSync('id', ['-u', 'nexus-agent'], { encoding: 'utf8' }).trim(), 10);
+    const gid = Number.parseInt(execFileSync('id', ['-g', 'nexus-agent'], { encoding: 'utf8' }).trim(), 10);
+    if (Number.isInteger(uid) && Number.isInteger(gid)) {
+      return { uid, gid };
+    }
+  } catch {
+    // nexus-agent user not present (e.g. local non-packaged run)
+  }
+  return null;
+}
+
+function assertWritableDir(filePath) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o750 });
+  fs.accessSync(dir, fs.constants.W_OK);
+}
 
 function detectOsInfo() {
   if (fs.existsSync('/etc/os-release')) {
@@ -87,6 +111,11 @@ async function main() {
     throw new Error('Invalid or empty pairing token.');
   }
 
+  // Verify config/credentials directories are writable BEFORE consuming the one-time token
+  assertWritableDir(DEFAULT_PATHS.configPath);
+  assertWritableDir(DEFAULT_PATHS.credentialsPath);
+  const ownership = resolveAgentOwnership();
+
   const osInfo = detectOsInfo();
   const client = new MasterHttpClient({ masterUrl });
   const { data } = await client.request(
@@ -113,7 +142,8 @@ async function main() {
       organizationId: data.organizationId,
       pairedAt: new Date().toISOString(),
     },
-    0o640
+    0o640,
+    ownership
   );
 
   // Write long-term device credential and HMAC signing secret with strict 0600 permissions
@@ -126,7 +156,8 @@ async function main() {
       hmacSecret: data.hmacSecret,
       credentialVersion: data.credentialVersion,
     },
-    0o600
+    0o600,
+    ownership
   );
 
   process.stdout.write(

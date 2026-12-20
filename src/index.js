@@ -9,20 +9,59 @@ import { BoundedTelemetryQueue } from './transport/queue.js';
 import { computeBackoffMs, MasterHttpClient } from './transport/httpClient.js';
 import { AgentWebSocketClient } from './transport/wsClient.js';
 
-function runHealthCheck() {
+async function runHealthCheck() {
   try {
     const state = loadAgentState();
-    const ok = Boolean(state.masterUrl && state.credentials?.deviceId && state.credentials?.deviceCredential);
+    const configured = Boolean(
+      state.masterUrl && state.credentials?.deviceId && state.credentials?.deviceCredential
+    );
+
+    if (!configured) {
+      process.stdout.write(
+        JSON.stringify({
+          status: 'unpaired',
+          agentVersion: AGENT_VERSION,
+          deviceId: state.credentials?.deviceId || null,
+          masterUrl: state.masterUrl || null,
+          timestamp: new Date().toISOString(),
+        }) + '\n'
+      );
+      process.exit(1);
+    }
+
+    const client = new MasterHttpClient({
+      masterUrl: state.masterUrl,
+      deviceId: state.credentials.deviceId,
+      deviceCredential: state.credentials.deviceCredential,
+      hmacSecret: state.credentials.hmacSecret,
+    });
+
+    let masterReachable = false;
+    let authValid = false;
+    let masterError = null;
+    try {
+      await client.request('GET', '/api/agent/config', null, { timeoutMs: 5000 });
+      masterReachable = true;
+      authValid = true;
+    } catch (err) {
+      masterReachable = Boolean(err.statusCode);
+      masterError = err.message;
+    }
+
+    const healthy = configured && masterReachable && authValid;
     process.stdout.write(
       JSON.stringify({
-        status: ok ? 'configured' : 'unpaired',
+        status: healthy ? 'healthy' : 'degraded',
         agentVersion: AGENT_VERSION,
-        deviceId: state.credentials?.deviceId || null,
-        masterUrl: state.masterUrl || null,
+        deviceId: state.credentials.deviceId,
+        masterUrl: state.masterUrl,
+        masterReachable,
+        authValid,
+        ...(masterError ? { error: masterError } : {}),
         timestamp: new Date().toISOString(),
       }) + '\n'
     );
-    process.exit(ok ? 0 : 1);
+    process.exit(healthy ? 0 : 1);
   } catch (err) {
     process.stderr.write(JSON.stringify({ status: 'error', error: err.message }) + '\n');
     process.exit(1);
@@ -31,6 +70,11 @@ function runHealthCheck() {
 
 if (process.argv.includes('--health')) {
   runHealthCheck();
+} else {
+  startDaemon().catch((err) => {
+    logger.error('Fatal NEXUS Agent error', { error: err.message });
+    process.exit(1);
+  });
 }
 
 async function startDaemon() {
@@ -196,7 +240,7 @@ async function startDaemon() {
       }
       logger.warn('Heartbeat failed', { error: err.message });
     }
-    if (!stopped) setTimeout(heartbeatLoop, 20_000).unref();
+    if (!stopped) setTimeout(heartbeatLoop, 20_000);
   }
 
   async function telemetryLoop() {
@@ -209,7 +253,7 @@ async function startDaemon() {
       logger.warn('Telemetry collection cycle error', { error: err.message });
     }
     const intervalMs = Math.max(10, Math.min(300, monitoringConfig.collectionIntervalSeconds || 30)) * 1000;
-    if (!stopped) setTimeout(telemetryLoop, intervalMs).unref();
+    if (!stopped) setTimeout(telemetryLoop, intervalMs);
   }
 
   logger.info('NEXUS Agent starting', { version: AGENT_VERSION, deviceId, masterUrl: state.masterUrl });
@@ -235,8 +279,3 @@ async function startDaemon() {
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
-
-startDaemon().catch((err) => {
-  logger.error('Fatal NEXUS Agent error', { error: err.message });
-  process.exit(1);
-});

@@ -28,6 +28,16 @@ chmod -R u=rwX,g=rX,o= "${INSTALL_DIR}"
 install -m 0755 -o root -g root "${SCRIPT_DIR}/nexus-service-helper" /usr/local/libexec/nexus-service-helper
 install -m 0644 -o root -g root "${SCRIPT_DIR}/nexus-agent.service" /etc/systemd/system/nexus-agent.service
 
+cat <<'EOF' > /usr/local/bin/nexus-agent-pair
+#!/usr/bin/env bash
+set -euo pipefail
+exec env \
+  NEXUS_CONFIG_PATH=/etc/nexus-agent/config.json \
+  NEXUS_CREDENTIALS_PATH=/etc/nexus-agent/credentials.json \
+  /usr/bin/node /opt/nexus-agent/src/cli/pair.js
+EOF
+chmod 0755 /usr/local/bin/nexus-agent-pair
+
 systemctl daemon-reload
 systemctl start nexus-agent
 systemctl --no-pager status nexus-agent

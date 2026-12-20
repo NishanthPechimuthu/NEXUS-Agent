@@ -88,11 +88,12 @@ fi
 install -m 0755 -o root -g root "${SCRIPT_DIR}/nexus-service-helper" "${HELPER_DEST}"
 install -m 0644 -o root -g root "${SCRIPT_DIR}/nexus-agent.service" "${UNIT_DEST}"
 
-# Convenience wrapper for secure interactive pairing
+# Convenience wrapper for secure interactive pairing (runs as root so it can write
+# /etc/nexus-agent/{config,credentials}.json and chown them to nexus-agent)
 cat <<'EOF' > /usr/local/bin/nexus-agent-pair
 #!/usr/bin/env bash
 set -euo pipefail
-exec sudo -u nexus-agent env \
+exec env \
   NEXUS_CONFIG_PATH=/etc/nexus-agent/config.json \
   NEXUS_CREDENTIALS_PATH=/etc/nexus-agent/credentials.json \
   /usr/bin/node /opt/nexus-agent/src/cli/pair.js

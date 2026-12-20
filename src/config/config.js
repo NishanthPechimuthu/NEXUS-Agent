@@ -25,11 +25,14 @@ export function loadJsonFile(filePath, { requireRestrictiveMode = false } = {}) 
   return JSON.parse(raw);
 }
 
-export function writeSecureJsonFile(filePath, data, mode = 0o600) {
+export function writeSecureJsonFile(filePath, data, mode = 0o600, ownership = null) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o750 });
   const tmpPath = `${filePath}.tmp.${process.pid}`;
   fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode });
   fs.chmodSync(tmpPath, mode);
+  if (ownership && Number.isInteger(ownership.uid) && Number.isInteger(ownership.gid)) {
+    fs.chownSync(tmpPath, ownership.uid, ownership.gid);
+  }
   fs.renameSync(tmpPath, filePath);
 }
 
