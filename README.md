@@ -42,7 +42,7 @@ If Node.js 20+ is not installed, install it from your organization's approved pa
 Copy the `agent/` release directory to the target VM, then run the interactive installer:
 
 ```bash
-cd agent
+cd NEXUS-Agent
 sudo bash packaging/install.sh
 ```
 
